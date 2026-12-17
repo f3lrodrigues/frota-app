@@ -1,0 +1,7 @@
+{
+  "appId": "br.com.casadaventoinha.frota",
+  "appName": "FROTA Grupo Casa Da Ventoinha",
+  "webDir": "www",
+  "backgroundColor": "#161a57",
+  "android": { "allowMixedContent": false }
+}

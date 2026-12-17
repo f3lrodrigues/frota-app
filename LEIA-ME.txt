@@ -1,0 +1,10 @@
+FROTA Grupo Casa Da Ventoinha - projeto do APK
+
+1. Crie uma conta gratuita em github.com e um repositorio novo (ex.: frota-app), privado.
+2. Envie TODOS os arquivos desta pasta para o repositorio (Add file > Upload files),
+   inclusive a pasta oculta .github. Se ela nao subir, crie o arquivo
+   .github/workflows/build-apk.yml pelo botao Add file > Create new file e cole o conteudo.
+3. Abra a aba Actions > "Gerar APK" > Run workflow. Espere uns 5 a 8 minutos.
+4. Na execucao concluida, baixe o arquivo FROTA-Casa-da-Ventoinha-APK (zip) em Artifacts,
+   descompacte e envie o app-debug.apk para o celular.
+5. No celular, abra o APK e permita "instalar de fontes desconhecidas".

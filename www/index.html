@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161a57"><link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><title>FROTA Grupo Casa Da Ventoinha</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f1f2f8;color:#1b2430;padding-bottom:76px}
+header{background:#161a57;color:#fff;padding:10px 14px;position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #fbb02d}
+.br{display:flex;align-items:center;gap:10px}.br img{width:44px;height:44px;border-radius:50%}
+header h1{font-size:20px;margin:0;letter-spacing:2px;font-style:italic}header small{opacity:.9;display:block;font-size:12px}
+header button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:6px 10px}
+main{padding:12px;max-width:720px;margin:auto}
+.card{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kpi{border-left:4px solid #fbb02d}.kpi b{display:block;font-size:20px;color:#161a57}.kpi span{font-size:12px;color:#5b6675}
+label{display:block;font-size:12px;color:#5b6675;margin:8px 0 3px}
+input,select,textarea{width:100%;padding:10px;border:1px solid #c9d1dc;border-radius:8px;font-size:16px;background:#fff}
+.btn{background:#161a57;color:#fff;border:0;border-radius:10px;padding:12px;font-size:16px;width:100%;margin-top:12px}
+.btn.sec{background:#e4e6f4;color:#161a57}.btn.red{background:#d9323a}.btn.small{width:auto;padding:6px 10px;font-size:13px;margin:0}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #d6dce5;display:flex;overflow-x:auto;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;min-width:64px;background:none;border:0;padding:8px 2px;font-size:11px;color:#5b6675}
+nav button.on{color:#161a57;font-weight:700;border-top:3px solid #d9323a;padding-top:5px}nav button i{display:block;font-style:normal;font-size:20px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.mut{color:#5b6675;font-size:13px}
+.tag{display:inline-block;border-radius:6px;padding:2px 7px;font-size:12px;font-weight:600}
+.ok{background:#e1f5e6;color:#17803d}.warn{background:#fff1d6;color:#a35f00}.bad{background:#fde3e1;color:#b3261e}
+.chk{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eef1f5}
+.chk select{width:auto}img.ph{max-width:100%;border-radius:8px;margin-top:6px}h2{font-size:16px;margin:14px 2px 8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:10}
+.modal>div{background:#f3f5f9;width:100%;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px;max-width:720px;margin:auto}
+</style></head><body>
+<header><div class="br"><img src="logo-96.png" alt=""><div><h1>FROTA</h1><small>Grupo Casa Da Ventoinha</small><small id="who"></small></div></div><button id="trocar">Sair</button></header>
+<main id="app"></main><nav id="nav"></nav>
+<script>
+const $=s=>document.querySelector(s);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const hoje=()=>new Date().toISOString().slice(0,10);
+const brl=v=>'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fd=d=>d?d.split('-').reverse().join('/'):'-';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const KEYS=['veiculos','abastecimentos','manutencoes','checklists','documentos','multas'];
+let S={perfil:null,nome:'',uid:'',usuarios:[],veiculos:[],abastecimentos:[],manutencoes:[],checklists:[],documentos:[],multas:[]};
+let aba='painel';
+/* IndexedDB */
+const DB=new Promise((res,rej)=>{const r=indexedDB.open('frota',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function load(){try{const db=await DB;const v=await new Promise(r=>{const q=db.transaction('kv').objectStore('kv').get('state');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)});if(v)S=Object.assign(S,v)}catch(e){}}
+async function save(){try{const db=await DB;db.transaction('kv','readwrite').objectStore('kv').put(S,'state')}catch(e){alert('Erro ao salvar: '+e)}}
+const G=()=>S.perfil==='gestor';
+const V=id=>S.veiculos.find(v=>v.id===id);
+const vn=id=>{const v=V(id);return v?`${v.placa} · ${v.modelo}`:'(veículo removido)'};
+const vopts=(sel)=>S.veiculos.map(v=>`<option value="${v.id}" ${v.id===sel?'selected':''}>${esc(v.placa)} - ${esc(v.modelo)}</option>`).join('');
+/* alertas */
+function dias(d){return Math.ceil((new Date(d+'T00:00:00')-new Date(hoje()+'T00:00:00'))/864e5)}
+function alertas(){const a=[];
+ S.documentos.forEach(d=>{const n=dias(d.venc);if(n<=30)a.push({t:n<0?'bad':'warn',x:`${d.tipo} de ${vn(d.veiculo)} ${n<0?'vencido há '+(-n)+' dia(s)':'vence em '+n+' dia(s)'} (${fd(d.venc)})`})});
+ S.manutencoes.forEach(m=>{const v=V(m.veiculo);if(!v)return;
+  if(m.proxKm){const f=m.proxKm-(+v.km||0);if(f<=500)a.push({t:f<0?'bad':'warn',x:`${m.tipo} de ${vn(m.veiculo)}: ${f<0?'atrasada '+(-f)+' km':'faltam '+f+' km'} (prevista ${m.proxKm} km)`})}
+  if(m.proxData){const n=dias(m.proxData);if(n<=30)a.push({t:n<0?'bad':'warn',x:`${m.tipo} de ${vn(m.veiculo)} ${n<0?'atrasada':'em '+n+' dia(s)'} (${fd(m.proxData)})`})}});
+ S.multas.filter(m=>!m.paga).forEach(m=>a.push({t:'warn',x:`Multa em aberto: ${vn(m.veiculo)} - ${esc(m.infracao)} (${brl(m.valor)})`}));
+ S.checklists.filter(c=>c.itens&&Object.values(c.itens).includes('Problema')&&hoje()===c.data).forEach(c=>a.push({t:'bad',x:`Checklist com problema hoje: ${vn(c.veiculo)} (${esc(c.motorista)})`}));
+ return a}
+/* UI base */
+const TABS=()=>G()?[['painel','📊','Painel'],['abast','⛽','Abastec.'],['check','✅','Checklist'],['manut','🔧','Manut.'],['docs','📄','Docs/Multas'],['veic','🚛','Veículos'],['users','👥','Usuários'],['backup','💾','Backup']]:[['abast','⛽','Abastec.'],['check','✅','Checklist'],['backup','💾','Enviar dados']];
+function render(){
+ if(!S.perfil){return perfil()}
+ $('#who').textContent=(G()?'Gestor':'Motorista')+(S.nome?' · '+S.nome:'');
+ $('#nav').innerHTML=TABS().map(t=>`<button class="${aba===t[0]?'on':''}" onclick="go('${t[0]}')"><i>${t[1]}</i>${t[2]}</button>`).join('');
+ if(!TABS().some(t=>t[0]===aba))aba=TABS()[0][0];
+ ({painel,abast,check,manut,docs,veic,users,backup})[aba]();window.scrollTo(0,0)}
+window.go=a=>{aba=a;render()};
+$('#trocar').onclick=()=>{S.perfil=null;S.uid='';save();render()};
+async function hash(pin,salt){const b=new TextEncoder().encode(salt+':'+pin);const d=await crypto.subtle.digest('SHA-256',b);return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+let tent=0,bloq=0;
+const ativos=()=>S.usuarios.filter(u=>u.ativo!==false);
+function perfil(){$('#nav').innerHTML='';$('#who').textContent='';
+ const topo=`<div class="card" style="text-align:center"><img src="logo-96.png" width="84" style="border-radius:50%"><h2>FROTA<br><small style="font-weight:400">Grupo Casa Da Ventoinha</small></h2></div>`;
+ const imp=`<div class="card"><label>Importar cadastro (arquivo enviado pelo gestor)</label><input type="file" accept=".json,application/json" onchange="importa(this)"></div>`;
+ if(!S.usuarios.length){$('#app').innerHTML=topo+`<div class="card"><h2>Primeiro acesso</h2><p class="mut">Se você é o <b>gestor</b>, crie seu usuário abaixo. Se é <b>motorista</b>, importe o arquivo de cadastro que o gestor enviou.</p>
+ <label>Seu nome</label><input id="pn" placeholder="Nome"><label>Crie seu PIN (4 a 6 dígitos)</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><label>Repita o PIN</label><input id="pp2" type="password" inputmode="numeric" maxlength="6" placeholder="PIN">
+ <button class="btn" onclick="criaGestor()">Criar gestor e entrar</button></div>`+imp;return}
+ $('#app').innerHTML=topo+`<div class="card"><h2>Entrar</h2><label>Usuário</label><select id="pu">${ativos().map(u=>`<option value="${u.id}">${esc(u.nome)} (${u.perfil})</option>`).join('')}</select>
+ <label>PIN</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><button class="btn" onclick="entrar()">Entrar</button></div>`+imp}
+const pinOk=x=>/^\d{4,6}$/.test(x);
+window.criaGestor=async()=>{const n=$('#pn').value.trim(),a=$('#pp').value,b=$('#pp2').value;if(!n)return alert('Informe seu nome');if(!pinOk(a))return alert('O PIN deve ter de 4 a 6 números');if(a!==b)return alert('Os PINs não conferem');
+ const id=uid();S.usuarios.push({id,nome:n,perfil:'gestor',hash:await hash(a,id),ts:Date.now(),ativo:true});login(id)};
+window.entrar=async()=>{if(Date.now()<bloq)return alert('Muitas tentativas. Aguarde '+Math.ceil((bloq-Date.now())/1000)+'s');
+ const u=S.usuarios.find(x=>x.id===$('#pu').value);if(!u)return;
+ if(await hash($('#pp').value,u.id)!==u.hash){if(++tent>=5){bloq=Date.now()+30000;tent=0;return alert('PIN incorreto 5 vezes. Aguarde 30 segundos.')}return alert('PIN incorreto')}
+ tent=0;login(u.id)};
+function login(id){const u=S.usuarios.find(x=>x.id===id);S.uid=id;S.perfil=u.perfil;S.nome=u.nome;aba=u.perfil==='gestor'?'painel':'abast';save();render()}
+/* USUÁRIOS */
+function users(){$('#app').innerHTML=`<button class="btn" onclick="fUser()">+ Novo usuário</button><p class="mut">Depois de cadastrar, vá em <b>Backup → Enviar cadastros aos motoristas</b> e mande o arquivo. Cada motorista importa na tela de entrada.</p><h2>Usuários</h2>`+
+ S.usuarios.map(u=>`<div class="card row"><div><b>${esc(u.nome)}</b> <span class="tag ${u.perfil==='gestor'?'warn':'ok'}">${u.perfil}</span> ${u.ativo===false?'<span class="tag bad">Desativado</span>':''}${u.id===S.uid?' <span class="mut">(você)</span>':''}</div>
+ <div><button class="btn small sec" onclick="fUser('${u.id}')">Editar</button>${u.id!==S.uid?` <button class="btn small ${u.ativo===false?'sec':'red'}" onclick="toggleU('${u.id}')">${u.ativo===false?'Ativar':'Desativar'}</button>`:''}</div></div>`).join('')}
+window.toggleU=id=>{const u=S.usuarios.find(x=>x.id===id);u.ativo=u.ativo===false;u.ts=Date.now();save();render()};
+window.fUser=id=>{const u=S.usuarios.find(x=>x.id===id)||{};modal(id?'Editar usuário':'Novo usuário',`<label>Nome</label><input name="nome" required value="${esc(u.nome)}">
+ <label>Perfil</label><select name="perfil"><option value="motorista" ${u.perfil==='motorista'?'selected':''}>Motorista</option><option value="gestor" ${u.perfil==='gestor'?'selected':''}>Gestor</option></select>
+ <label>${id?'Novo PIN (deixe em branco para manter)':'PIN (4 a 6 dígitos)'}</label><input name="pin" type="password" inputmode="numeric" maxlength="6" ${id?'':'required'}>`,async f=>{
+ if(f.pin&&!pinOk(f.pin)){alert('O PIN deve ter de 4 a 6 números');return false}
+ if(id===S.uid&&f.perfil!=='gestor'){alert('Você não pode tirar seu próprio acesso de gestor');return false}
+ if(id){u.nome=f.nome;u.perfil=f.perfil;if(f.pin)u.hash=await hash(f.pin,u.id);u.ts=Date.now();if(id===S.uid)S.nome=f.nome}
+ else{const n=uid();S.usuarios.push({id:n,nome:f.nome,perfil:f.perfil,hash:await hash(f.pin,n),ts:Date.now(),ativo:true})}})};
+/* modal/form genérico */
+function modal(titulo,html,onSave){const m=document.createElement('div');m.className='modal';
+ m.innerHTML=`<div><h2>${titulo}</h2><form>${html}<button class="btn">Salvar</button><button type="button" class="btn sec" id="cx">Cancelar</button></form></div>`;
+ document.body.appendChild(m);m.querySelector('#cx').onclick=()=>m.remove();
+ m.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const ok=await onSave(f,e.target);if(ok!==false){m.remove();save();render()}}}
+const del=(k,id)=>{if(confirm('Excluir este registro?')){S[k]=S[k].filter(x=>x.id!==id);save();render()}};window.del=del;
+function semVeic(){if(!S.veiculos.length){$('#app').innerHTML=`<div class="card">Nenhum veículo cadastrado. ${G()?'Vá em <b>Veículos</b> e cadastre.':'Peça ao gestor para enviar o backup com os veículos (aba <b>Enviar dados</b> → Importar).'}</div>`;return true}}
+function atualizaKm(id,km){const v=V(id);if(v&&+km>(+v.km||0))v.km=+km}
+/* PAINEL */
+function painel(){const mes=hoje().slice(0,7);
+ const c=S.abastecimentos.filter(a=>a.data.startsWith(mes)).reduce((s,a)=>s+a.valor,0);
+ const m=S.manutencoes.filter(a=>a.data.startsWith(mes)).reduce((s,a)=>s+a.valor,0);
+ const mu=S.multas.filter(a=>a.data.startsWith(mes)).reduce((s,a)=>s+a.valor,0);
+ const al=alertas();
+ $('#app').innerHTML=`<div class="grid"><div class="card kpi"><b>${S.veiculos.length}</b><span>Veículos</span></div><div class="card kpi"><b>${al.length}</b><span>Alertas</span></div>
+ <div class="card kpi"><b>${brl(c)}</b><span>Combustível no mês</span></div><div class="card kpi"><b>${brl(m)}</b><span>Manutenção no mês</span></div>
+ <div class="card kpi"><b>${brl(mu)}</b><span>Multas no mês</span></div><div class="card kpi"><b>${brl(c+m+mu)}</b><span>Custo total no mês</span></div></div>
+ <h2>Alertas</h2>${al.length?al.map(a=>`<div class="card"><span class="tag ${a.t}">${a.t==='bad'?'URGENTE':'ATENÇÃO'}</span> ${a.x}</div>`).join(''):'<div class="card">Nenhum alerta 🎉</div>'}
+ <h2>Consumo por veículo</h2>${S.veiculos.map(v=>{const k=consumo(v.id);return `<div class="card row"><div><b>${esc(v.placa)}</b> <span class="mut">${esc(v.modelo)}</span><br><span class="mut">${(+v.km||0).toLocaleString('pt-BR')} km</span></div><b>${k?k.toFixed(1).replace('.',',')+' km/l':'-'}</b></div>`}).join('')||'<div class="card mut">Sem veículos</div>'}`}
+function consumo(id){const l=S.abastecimentos.filter(a=>a.veiculo===id).sort((a,b)=>a.km-b.km);if(l.length<2)return 0;
+ const km=l[l.length-1].km-l[0].km;const lt=l.slice(1).reduce((s,a)=>s+a.litros,0);return lt>0?km/lt:0}
+/* VEÍCULOS */
+function veic(){$('#app').innerHTML=`<button class="btn" onclick="fVeic()">+ Novo veículo</button><h2>Veículos</h2>`+
+ (S.veiculos.map(v=>`<div class="card row"><div><b>${esc(v.placa)}</b> · ${esc(v.modelo)}<br><span class="mut">${esc(v.tipo)} · ${(+v.km||0).toLocaleString('pt-BR')} km</span></div><div><button class="btn small sec" onclick="fVeic('${v.id}')">Editar</button> <button class="btn small red" onclick="del('veiculos','${v.id}')">✕</button></div></div>`).join('')||'<div class="card mut">Nenhum veículo</div>')}
+window.fVeic=id=>{const v=V(id)||{};modal(id?'Editar veículo':'Novo veículo',`<label>Placa</label><input name="placa" required value="${esc(v.placa)}" style="text-transform:uppercase">
+ <label>Modelo</label><input name="modelo" required value="${esc(v.modelo)}"><label>Tipo</label><select name="tipo">${['Carro','Utilitário','Caminhão','Moto','Van'].map(t=>`<option ${v.tipo===t?'selected':''}>${t}</option>`).join('')}</select>
+ <label>Km atual</label><input name="km" type="number" inputmode="numeric" required value="${v.km??''}">`,f=>{
+ if(id)Object.assign(v,{placa:f.placa.toUpperCase(),modelo:f.modelo,tipo:f.tipo,km:+f.km});else S.veiculos.push({id:uid(),placa:f.placa.toUpperCase(),modelo:f.modelo,tipo:f.tipo,km:+f.km})})};
+/* ABASTECIMENTO */
+function abast(){if(semVeic())return;const l=[...S.abastecimentos].sort((a,b)=>b.data.localeCompare(a.data)||b.km-a.km);
+ $('#app').innerHTML=`<button class="btn" onclick="fAbast()">+ Registrar abastecimento</button><h2>Histórico</h2>`+(l.map(a=>`<div class="card"><div class="row"><b>${esc(vn(a.veiculo))}</b><span>${brl(a.valor)}</span></div>
+ <div class="mut">${fd(a.data)} · ${a.km} km · ${String(a.litros).replace('.',',')} L (${brl(a.valor/a.litros)}/L) · ${esc(a.posto||'')}</div><div class="mut">Motorista: ${esc(a.motorista)}</div>
+ ${G()?`<button class="btn small red" onclick="del('abastecimentos','${a.id}')">Excluir</button>`:''}</div>`).join('')||'<div class="card mut">Nenhum abastecimento</div>')}
+window.fAbast=()=>modal('Abastecimento',`<label>Veículo</label><select name="veiculo">${vopts()}</select><label>Data</label><input type="date" name="data" value="${hoje()}" required>
+ <label>Km do painel</label><input name="km" type="number" inputmode="numeric" required><label>Litros</label><input name="litros" type="number" step="0.01" inputmode="decimal" required>
+ <label>Valor total (R$)</label><input name="valor" type="number" step="0.01" inputmode="decimal" required><label>Posto</label><input name="posto">`,f=>{
+ S.abastecimentos.push({id:uid(),veiculo:f.veiculo,data:f.data,km:+f.km,litros:+f.litros,valor:+f.valor,posto:f.posto,motorista:S.nome});atualizaKm(f.veiculo,f.km)});
+/* CHECKLIST */
+const ITENS=['Pneus e calibragem','Freios','Luzes e setas','Óleo e água','Limpeza','Documentos no veículo','Extintor e triângulo','Lataria / avarias'];
+function check(){if(semVeic())return;const l=[...S.checklists].sort((a,b)=>b.ts-a.ts);
+ $('#app').innerHTML=`<button class="btn" onclick="fCheck()">+ Novo checklist</button><h2>Histórico</h2>`+(l.map(c=>{const pr=Object.entries(c.itens).filter(e=>e[1]==='Problema').map(e=>e[0]);
+ return `<div class="card"><div class="row"><b>${esc(vn(c.veiculo))}</b><span class="tag ${pr.length?'bad':'ok'}">${pr.length?pr.length+' problema(s)':'Tudo OK'}</span></div>
+ <div class="mut">${c.momento==='saida'?'Saída':'Chegada'} · ${fd(c.data)} · ${c.km} km · ${esc(c.motorista)}</div>${pr.length?`<div>⚠ ${pr.map(esc).join(', ')}</div>`:''}
+ ${c.obs?`<div class="mut">${esc(c.obs)}</div>`:''}${c.foto?`<img class="ph" src="${c.foto}">`:''}${G()?`<br><button class="btn small red" onclick="del('checklists','${c.id}')">Excluir</button>`:''}</div>`}).join('')||'<div class="card mut">Nenhum checklist</div>')}
+function reduz(file){return new Promise(r=>{if(!file)return r('');const im=new Image();im.onload=()=>{const k=Math.min(1,720/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=URL.createObjectURL(file)})}
+window.fCheck=()=>modal('Checklist',`<label>Veículo</label><select name="veiculo">${vopts()}</select><label>Momento</label><select name="momento"><option value="saida">Saída</option><option value="chegada">Chegada</option></select>
+ <label>Km do painel</label><input name="km" type="number" inputmode="numeric" required>${ITENS.map((t,i)=>`<div class="chk"><span>${t}</span><select name="i${i}"><option>OK</option><option>Problema</option></select></div>`).join('')}
+ <label>Observações</label><textarea name="obs" rows="2"></textarea><label>Foto (opcional)</label><input type="file" name="foto" accept="image/*" capture="environment">`,async(f,form)=>{
+ const itens={};ITENS.forEach((t,i)=>itens[t]=f['i'+i]);const foto=await reduz(form.foto.files[0]);
+ S.checklists.push({id:uid(),ts:Date.now(),veiculo:f.veiculo,momento:f.momento,data:hoje(),km:+f.km,itens,obs:f.obs,foto,motorista:S.nome});atualizaKm(f.veiculo,f.km)});
+/* MANUTENÇÃO */
+function manut(){if(semVeic())return;const l=[...S.manutencoes].sort((a,b)=>b.data.localeCompare(a.data));
+ $('#app').innerHTML=`<button class="btn" onclick="fManut()">+ Registrar manutenção / revisão</button><h2>Histórico</h2>`+(l.map(m=>`<div class="card"><div class="row"><b>${esc(m.tipo)}</b><span>${brl(m.valor)}</span></div>
+ <div>${esc(vn(m.veiculo))}</div><div class="mut">${fd(m.data)} · ${m.km} km · ${esc(m.oficina||'')}</div>
+ ${m.proxKm||m.proxData?`<div class="mut">Próxima: ${m.proxKm?m.proxKm+' km':''} ${m.proxData?fd(m.proxData):''}</div>`:''}<button class="btn small red" onclick="del('manutencoes','${m.id}')">Excluir</button></div>`).join('')||'<div class="card mut">Nenhuma manutenção</div>')}
+window.fManut=()=>modal('Manutenção / revisão',`<label>Veículo</label><select name="veiculo">${vopts()}</select><label>Serviço</label><input name="tipo" required list="ts" placeholder="Ex.: Troca de óleo"><datalist id="ts"><option>Troca de óleo</option><option>Pneus</option><option>Freios</option><option>Revisão geral</option><option>Correia dentada</option><option>Bateria</option></datalist>
+ <label>Data</label><input type="date" name="data" value="${hoje()}" required><label>Km</label><input name="km" type="number" inputmode="numeric" required><label>Valor (R$)</label><input name="valor" type="number" step="0.01" inputmode="decimal" required>
+ <label>Oficina</label><input name="oficina"><label>Próxima em (km)</label><input name="proxKm" type="number" inputmode="numeric"><label>Próxima em (data)</label><input type="date" name="proxData">`,f=>{
+ S.manutencoes.push({id:uid(),veiculo:f.veiculo,tipo:f.tipo,data:f.data,km:+f.km,valor:+f.valor,oficina:f.oficina,proxKm:+f.proxKm||0,proxData:f.proxData});atualizaKm(f.veiculo,f.km)});
+/* DOCS + MULTAS */
+function docs(){if(semVeic())return;const d=[...S.documentos].sort((a,b)=>a.venc.localeCompare(b.venc));const m=[...S.multas].sort((a,b)=>b.data.localeCompare(a.data));
+ $('#app').innerHTML=`<div class="grid"><button class="btn" onclick="fDoc()">+ Documento</button><button class="btn" onclick="fMulta()">+ Multa</button></div><h2>Documentos</h2>`+
+ (d.map(x=>{const n=dias(x.venc);return `<div class="card row"><div><b>${esc(x.tipo)}</b> · ${esc(vn(x.veiculo))}<br><span class="mut">Vence em ${fd(x.venc)}</span></div><div><span class="tag ${n<0?'bad':n<=30?'warn':'ok'}">${n<0?'Vencido':n+' dias'}</span><br><button class="btn small red" onclick="del('documentos','${x.id}')">✕</button></div></div>`}).join('')||'<div class="card mut">Nenhum documento</div>')+
+ `<h2>Multas</h2>`+(m.map(x=>`<div class="card"><div class="row"><b>${esc(x.infracao)}</b><span>${brl(x.valor)}</span></div><div>${esc(vn(x.veiculo))}</div><div class="mut">${fd(x.data)} · Motorista: ${esc(x.motorista||'-')}</div>
+ <span class="tag ${x.paga?'ok':'warn'}">${x.paga?'Paga':'Em aberto'}</span> <button class="btn small sec" onclick="pagar('${x.id}')">${x.paga?'Reabrir':'Marcar paga'}</button> <button class="btn small red" onclick="del('multas','${x.id}')">✕</button></div>`).join('')||'<div class="card mut">Nenhuma multa</div>')}
+window.pagar=id=>{const x=S.multas.find(m=>m.id===id);x.paga=!x.paga;save();render()};
+window.fDoc=()=>modal('Documento',`<label>Veículo</label><select name="veiculo">${vopts()}</select><label>Tipo</label><select name="tipo">${['CRLV / Licenciamento','Seguro','IPVA','Tacógrafo / Aferição','CNH do motorista','Outro'].map(t=>`<option>${t}</option>`).join('')}</select><label>Vencimento</label><input type="date" name="venc" required>`,f=>{S.documentos.push({id:uid(),...f})});
+window.fMulta=()=>modal('Multa',`<label>Veículo</label><select name="veiculo">${vopts()}</select><label>Infração</label><input name="infracao" required><label>Data da infração</label><input type="date" name="data" value="${hoje()}" required>
+ <label>Valor (R$)</label><input name="valor" type="number" step="0.01" inputmode="decimal" required><label>Motorista</label><input name="motorista">`,f=>{S.multas.push({id:uid(),veiculo:f.veiculo,infracao:f.infracao,data:f.data,valor:+f.valor,motorista:f.motorista,paga:false})});
+/* BACKUP */
+function backup(){const n=KEYS.reduce((s,k)=>s+S[k].length,0);
+ $('#app').innerHTML=`<div class="card"><b>Seus dados ficam só neste celular.</b><p class="mut">${G()?'Importe os arquivos enviados pelos motoristas para consolidar tudo aqui. Registros repetidos são ignorados.':'Envie o arquivo para o gestor periodicamente.'}</p><div class="mut">${n} registros salvos</div>
+ <button class="btn" onclick="exporta(false)">📤 ${G()?'Exportar backup completo':'Enviar meus dados ao gestor'}</button>
+ ${G()?`<button class="btn sec" onclick="exporta(true)">👥 Enviar cadastros aos motoristas (usuários + veículos)</button>`:''}
+ <label>Importar arquivo</label><input type="file" accept=".json,application/json" onchange="importa(this)"></div>`}
+window.exporta=async(cad)=>{const d={app:'frota',em:new Date().toISOString(),de:S.nome};
+ if(cad){d.veiculos=S.veiculos;d.usuarios=S.usuarios}else{KEYS.forEach(k=>d[k]=S[k]);if(G())d.usuarios=S.usuarios}
+ const nome=`frota-${cad?'cadastros':(S.nome||'dados').replace(/\W+/g,'_')}-${hoje()}.json`;const file=new File([JSON.stringify(d)],nome,{type:'application/json'});
+ if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){try{const {Filesystem,Share}=Capacitor.Plugins;await Filesystem.writeFile({path:nome,data:JSON.stringify(d),directory:'CACHE',encoding:'utf8'});const u=await Filesystem.getUri({path:nome,directory:'CACHE'});await Share.share({title:'Frota',url:u.uri,dialogTitle:'Enviar arquivo'});}catch(e){if(!/cancel/i.test(String(e&&e.message||e)))alert('Não foi possível compartilhar: '+(e&&e.message||e))}return}
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Frota'});return}}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=nome;a.click()};
+window.importa=inp=>{const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='frota')throw 0;let add=0;
+ KEYS.forEach(k=>(d[k]||[]).forEach(x=>{const ex=S[k].find(y=>y.id===x.id);if(!ex){S[k].push(x);add++}else if(k==='veiculos'&&(+x.km||0)>(+ex.km||0))ex.km=x.km}));
+ (d.usuarios||[]).forEach(x=>{const ex=S.usuarios.find(y=>y.id===x.id);if(!ex){S.usuarios.push(x);add++}else if((x.ts||0)>(ex.ts||0)){Object.assign(ex,x);add++}});
+ if(S.uid&&!S.usuarios.find(u=>u.id===S.uid&&u.ativo!==false)){S.perfil=null;S.uid=''}
+ save();alert(add+' registro(s) novo(s) ou atualizado(s)');render()}catch(e){alert('Arquivo inválido')}};r.readAsText(f)};
+const NATIVO=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+if(!NATIVO&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+load().then(render);
+</script></body></html>
