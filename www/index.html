@@ -27,7 +27,7 @@ nav button.on{color:#161a57;font-weight:700;border-top:3px solid #d9323a;padding
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:10}
 .modal>div{background:#f3f5f9;width:100%;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px;max-width:720px;margin:auto}
 </style></head><body>
-<header><div class="br"><img src="logo-96.png" alt=""><div><h1>FROTA</h1><small>Grupo Casa Da Ventoinha</small><small id="who"></small></div></div><button id="trocar">Sair</button></header>
+<header><div class="br"><img src="logo-96.png" alt=""><div><h1>FROTA</h1><small>Grupo Casa Da Ventoinha</small><small id="who"></small><small id="sst"></small></div></div><button id="trocar">Sair</button></header>
 <main id="app"></main><nav id="nav"></nav>
 <script>
 const $=s=>document.querySelector(s);
@@ -37,12 +37,12 @@ const brl=v=>'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maxim
 const fd=d=>d?d.split('-').reverse().join('/'):'-';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const KEYS=['veiculos','abastecimentos','manutencoes','checklists','documentos','multas'];
-let S={perfil:null,nome:'',uid:'',usuarios:[],veiculos:[],abastecimentos:[],manutencoes:[],checklists:[],documentos:[],multas:[]};
+let S={perfil:null,nome:'',uid:'',usuarios:[],veiculos:[],fotos:[],abastecimentos:[],manutencoes:[],checklists:[],documentos:[],multas:[]};
 let aba='painel';
 /* IndexedDB */
-const DB=new Promise((res,rej)=>{const r=indexedDB.open('frota',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const DB=new Promise((res,rej)=>{const r=indexedDB.open('frota',2);r.onupgradeneeded=()=>{const d=r.result;['kv','img'].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n)})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function load(){try{const db=await DB;const v=await new Promise(r=>{const q=db.transaction('kv').objectStore('kv').get('state');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)});if(v)S=Object.assign(S,v)}catch(e){}}
-async function save(){try{const db=await DB;db.transaction('kv','readwrite').objectStore('kv').put(S,'state')}catch(e){alert('Erro ao salvar: '+e)}}
+async function save(q){try{const db=await DB;db.transaction('kv','readwrite').objectStore('kv').put(S,'state');if(!q)schedSync()}catch(e){alert('Erro ao salvar: '+e)}}
 const G=()=>S.perfil==='gestor';
 const V=id=>S.veiculos.find(v=>v.id===id);
 const vn=id=>{const v=V(id);return v?`${v.placa} · ${v.modelo}`:'(veículo removido)'};
@@ -58,13 +58,13 @@ function alertas(){const a=[];
  S.checklists.filter(c=>c.itens&&Object.values(c.itens).includes('Problema')&&hoje()===c.data).forEach(c=>a.push({t:'bad',x:`Checklist com problema hoje: ${vn(c.veiculo)} (${esc(c.motorista)})`}));
  return a}
 /* UI base */
-const TABS=()=>G()?[['painel','📊','Painel'],['abast','⛽','Abastec.'],['check','✅','Checklist'],['manut','🔧','Manut.'],['docs','📄','Docs/Multas'],['veic','🚛','Veículos'],['users','👥','Usuários'],['backup','💾','Backup']]:[['abast','⛽','Abastec.'],['check','✅','Checklist'],['backup','💾','Enviar dados']];
+const TABS=()=>G()?[['painel','📊','Painel'],['abast','⛽','Abastec.'],['check','✅','Checklist'],['fotos','📸','Fotos'],['manut','🔧','Manut.'],['docs','📄','Docs/Multas'],['veic','🚛','Veículos'],['users','👥','Usuários'],['backup','💾','Backup']]:[['abast','⛽','Abastec.'],['check','✅','Checklist'],['fotos','📸','Fotos'],['backup','💾','Enviar dados']];
 function render(){
  if(!S.perfil){return perfil()}
  $('#who').textContent=(G()?'Gestor':'Motorista')+(S.nome?' · '+S.nome:'');
  $('#nav').innerHTML=TABS().map(t=>`<button class="${aba===t[0]?'on':''}" onclick="go('${t[0]}')"><i>${t[1]}</i>${t[2]}</button>`).join('');
  if(!TABS().some(t=>t[0]===aba))aba=TABS()[0][0];
- ({painel,abast,check,manut,docs,veic,users,backup})[aba]();window.scrollTo(0,0)}
+ ({painel,abast,check,fotos,manut,docs,veic,users,backup})[aba]();window.scrollTo(0,0)}
 window.go=a=>{aba=a;render()};
 $('#trocar').onclick=()=>{S.perfil=null;S.uid='';save();render()};
 async function hash(pin,salt){const b=new TextEncoder().encode(salt+':'+pin);const d=await crypto.subtle.digest('SHA-256',b);return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}
@@ -75,7 +75,7 @@ function perfil(){$('#nav').innerHTML='';$('#who').textContent='';
  const imp=`<div class="card"><label>Importar cadastro (arquivo enviado pelo gestor)</label><input type="file" accept=".json,application/json" onchange="importa(this)"></div>`;
  if(!S.usuarios.length){$('#app').innerHTML=topo+`<div class="card"><h2>Primeiro acesso</h2><p class="mut">Se você é o <b>gestor</b>, crie seu usuário abaixo. Se é <b>motorista</b>, importe o arquivo de cadastro que o gestor enviou.</p>
  <label>Seu nome</label><input id="pn" placeholder="Nome"><label>Crie seu PIN (4 a 6 dígitos)</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><label>Repita o PIN</label><input id="pp2" type="password" inputmode="numeric" maxlength="6" placeholder="PIN">
- <button class="btn" onclick="criaGestor()">Criar gestor e entrar</button></div>`+imp;return}
+ <button class="btn" onclick="criaGestor()">Criar gestor e entrar</button></div>`+`<div class="card"><h2>Já usa sincronização?</h2><p class="mut">Cole o endereço e a chave que o gestor passou. Os usuários e veículos chegam sozinhos.</p><label>Endereço (URL)</label><input id="sy-url" placeholder="https://script.google.com/macros/s/.../exec"><label>Chave</label><input id="sy-key" type="password"><button class="btn sec" onclick="salvaSync()">Conectar</button></div>`+imp;return}
  $('#app').innerHTML=topo+`<div class="card"><h2>Entrar</h2><label>Usuário</label><select id="pu">${ativos().map(u=>`<option value="${u.id}">${esc(u.nome)} (${u.perfil})</option>`).join('')}</select>
  <label>PIN</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><button class="btn" onclick="entrar()">Entrar</button></div>`+imp}
 const pinOk=x=>/^\d{4,6}$/.test(x);
@@ -116,6 +116,7 @@ function painel(){const mes=hoje().slice(0,7);
  <div class="card kpi"><b>${brl(c)}</b><span>Combustível no mês</span></div><div class="card kpi"><b>${brl(m)}</b><span>Manutenção no mês</span></div>
  <div class="card kpi"><b>${brl(mu)}</b><span>Multas no mês</span></div><div class="card kpi"><b>${brl(c+m+mu)}</b><span>Custo total no mês</span></div></div>
  <h2>Alertas</h2>${al.length?al.map(a=>`<div class="card"><span class="tag ${a.t}">${a.t==='bad'?'URGENTE':'ATENÇÃO'}</span> ${a.x}</div>`).join(''):'<div class="card">Nenhum alerta 🎉</div>'}
+ <h2>Fotos de hoje</h2>${S.veiculos.map(v=>{const n=ANG.filter(a=>fotosDe(v.id,hoje()).some(x=>x.angulo===a)).length;return `<div class="card row"><span><b>${esc(v.placa)}</b> <span class="mut">${esc(v.modelo)}</span></span><span class="tag ${n===ANG.length?'ok':n?'warn':'bad'}">${n}/${ANG.length} fotos</span></div>`}).join('')||'<div class="card mut">Sem veículos</div>'}
  <h2>Consumo por veículo</h2>${S.veiculos.map(v=>{const k=consumo(v.id);return `<div class="card row"><div><b>${esc(v.placa)}</b> <span class="mut">${esc(v.modelo)}</span><br><span class="mut">${(+v.km||0).toLocaleString('pt-BR')} km</span></div><b>${k?k.toFixed(1).replace('.',',')+' km/l':'-'}</b></div>`}).join('')||'<div class="card mut">Sem veículos</div>'}`}
 function consumo(id){const l=S.abastecimentos.filter(a=>a.veiculo===id).sort((a,b)=>a.km-b.km);if(l.length<2)return 0;
  const km=l[l.length-1].km-l[0].km;const lt=l.slice(1).reduce((s,a)=>s+a.litros,0);return lt>0?km/lt:0}
@@ -142,7 +143,7 @@ function check(){if(semVeic())return;const l=[...S.checklists].sort((a,b)=>b.ts-
  return `<div class="card"><div class="row"><b>${esc(vn(c.veiculo))}</b><span class="tag ${pr.length?'bad':'ok'}">${pr.length?pr.length+' problema(s)':'Tudo OK'}</span></div>
  <div class="mut">${c.momento==='saida'?'Saída':'Chegada'} · ${fd(c.data)} · ${c.km} km · ${esc(c.motorista)}</div>${pr.length?`<div>⚠ ${pr.map(esc).join(', ')}</div>`:''}
  ${c.obs?`<div class="mut">${esc(c.obs)}</div>`:''}${c.foto?`<img class="ph" src="${c.foto}">`:''}${G()?`<br><button class="btn small red" onclick="del('checklists','${c.id}')">Excluir</button>`:''}</div>`}).join('')||'<div class="card mut">Nenhum checklist</div>')}
-function reduz(file){return new Promise(r=>{if(!file)return r('');const im=new Image();im.onload=()=>{const k=Math.min(1,720/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=URL.createObjectURL(file)})}
+function reduz(file,max=720,q=.6){return new Promise(r=>{if(!file)return r('');const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',q))};im.onerror=()=>r('');im.src=URL.createObjectURL(file)})}
 window.fCheck=()=>modal('Checklist',`<label>Veículo</label><select name="veiculo">${vopts()}</select><label>Momento</label><select name="momento"><option value="saida">Saída</option><option value="chegada">Chegada</option></select>
  <label>Km do painel</label><input name="km" type="number" inputmode="numeric" required>${ITENS.map((t,i)=>`<div class="chk"><span>${t}</span><select name="i${i}"><option>OK</option><option>Problema</option></select></div>`).join('')}
  <label>Observações</label><textarea name="obs" rows="2"></textarea><label>Foto (opcional)</label><input type="file" name="foto" accept="image/*" capture="environment">`,async(f,form)=>{
@@ -167,24 +168,108 @@ window.pagar=id=>{const x=S.multas.find(m=>m.id===id);x.paga=!x.paga;save();rend
 window.fDoc=()=>modal('Documento',`<label>Veículo</label><select name="veiculo">${vopts()}</select><label>Tipo</label><select name="tipo">${['CRLV / Licenciamento','Seguro','IPVA','Tacógrafo / Aferição','CNH do motorista','Outro'].map(t=>`<option>${t}</option>`).join('')}</select><label>Vencimento</label><input type="date" name="venc" required>`,f=>{S.documentos.push({id:uid(),...f})});
 window.fMulta=()=>modal('Multa',`<label>Veículo</label><select name="veiculo">${vopts()}</select><label>Infração</label><input name="infracao" required><label>Data da infração</label><input type="date" name="data" value="${hoje()}" required>
  <label>Valor (R$)</label><input name="valor" type="number" step="0.01" inputmode="decimal" required><label>Motorista</label><input name="motorista">`,f=>{S.multas.push({id:uid(),veiculo:f.veiculo,infracao:f.infracao,data:f.data,valor:+f.valor,motorista:f.motorista,paga:false})});
+/* SINCRONIZAÇÃO (planilha Google via Apps Script) */
+const COLS=['usuarios','veiculos','fotos','abastecimentos','manutencoes','checklists','documentos','multas'];
+const hs=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return h};
+let syncing=false,stimer=0;
+function schedSync(){if(!S.sync||!S.sync.url)return;clearTimeout(stimer);stimer=setTimeout(()=>sync(),1500)}
+function sst(t){['sst','sst2'].forEach(i=>{const e=document.getElementById(i);if(e)e.textContent=t})}
+const hhmm=()=>new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+function reRender(){const y=window.scrollY;if(!S.perfil){const a=document.activeElement;if(a&&/INPUT|SELECT/.test(a.tagName))return}if(document.querySelector('.modal'))return;render();window.scrollTo(0,y)}
+async function sync(manual){
+ const c=S.sync;if(!c||!c.url||!c.key||syncing)return;
+ if(!navigator.onLine){sst('⚠ sem internet');if(manual===true)alert('Sem internet no momento.');return}
+ syncing=true;sst('⟳ sincronizando...');
+ try{
+  c.sent=c.sent||{};
+  for(const r of S.fotos){if(r.fid)continue;const im=await iget(r.id);if(!im)continue;try{const u=await srv({action:'upload',id:r.id,img:im});r.fid=u.fid}catch(e){break}}
+  const now=Date.now();const changes=[],seen={},sentNow={};
+  COLS.forEach(col=>(S[col]||[]).forEach(r=>{const k=col+'|'+r.id;seen[k]=1;const h=hs(JSON.stringify(r));if(c.sent[k]!==h){changes.push({col,id:r.id,ts:now,del:0,data:r});sentNow[k]=h}}));
+  Object.keys(c.sent).forEach(k=>{if(!seen[k]){const i=k.indexOf('|');changes.push({col:k.slice(0,i),id:k.slice(i+1),ts:now,del:1});sentNow[k]=null}});
+  const resp=await fetch(c.url,{method:'POST',body:JSON.stringify({key:c.key,since:c.last||0,changes}),redirect:'follow'});
+  const j=await resp.json();
+  if(!j.ok)throw new Error(j.erro||'resposta inválida');
+  Object.keys(sentNow).forEach(k=>{if(sentNow[k]===null)delete c.sent[k];else c.sent[k]=sentNow[k]});
+  let ap=0;
+  j.rows.forEach(r=>{const k=r.col+'|'+r.id;const arr=S[r.col];if(!arr)return;const i=arr.findIndex(x=>x.id===r.id);
+   if(i>=0&&c.sent[k]!==undefined&&hs(JSON.stringify(arr[i]))!==c.sent[k])return;
+   if(r.del){if(i>=0){arr.splice(i,1);ap++}delete c.sent[k];return}
+   const h=hs(JSON.stringify(r.data));
+   if(i>=0){if(hs(JSON.stringify(arr[i]))!==h){arr[i]=r.data;ap++}}else{arr.push(r.data);ap++}
+   c.sent[k]=h});
+  c.last=j.now;
+  let sai=false;if(S.uid&&!ativos().some(u=>u.id===S.uid)){S.perfil=null;S.uid='';sai=true}
+  await save(true);sst('✓ sincronizado '+hhmm());
+  if(ap||sai)reRender();
+ }catch(e){sst('⚠ falha ao sincronizar');if(manual===true)alert('Não foi possível sincronizar: '+(e&&e.message||e))}
+ finally{syncing=false}}
+window.sync=sync;
+window.salvaSync=async()=>{const url=$('#sy-url').value.trim(),key=$('#sy-key').value.trim();if(!/^https?:\/\//.test(url)||!key)return alert('Informe o endereço (https://...) e a chave');
+ if(!S.sync||S.sync.url!==url||S.sync.key!==key)S.sync={url,key,last:0,sent:{}};await save(true);await sync(true);render()};
+setInterval(()=>{if(!document.hidden)sync()},15000);
+addEventListener('online',()=>sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+function cardSync(){const c=S.sync;const ed=G()||!(c&&c.url);
+ return `<div class="card"><b>🔄 Sincronização</b><p class="mut">${c&&c.url?'Conectado. Os dados são enviados e recebidos automaticamente (a cada ~15 s, com internet).':'Ainda não conectado. Cole o endereço e a chave da planilha.'}</p><div class="mut" id="sst2"></div>
+ ${ed?`<label>Endereço (URL) do Apps Script</label><input id="sy-url" value="${esc(c&&c.url||'')}" placeholder="https://script.google.com/macros/s/.../exec"><label>Chave</label><input id="sy-key" type="password" value="${esc(c&&c.key||'')}"><button class="btn" onclick="salvaSync()">Salvar e sincronizar</button>`:''}
+ ${c&&c.url?`<button class="btn sec" onclick="sync(true)">Sincronizar agora</button>`:''}</div>`}
+/* FOTOS DIÁRIAS */
+async function iget(k){const db=await DB;return new Promise(r=>{const q=db.transaction('img').objectStore('img').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}
+async function iput(k,v){const db=await DB;return new Promise(r=>{const t=db.transaction('img','readwrite');t.objectStore('img').put(v,k);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})}
+async function srv(body){const c=S.sync;if(!c||!c.url)throw new Error('sem sincronização');const r=await fetch(c.url,{method:'POST',body:JSON.stringify(Object.assign({key:c.key},body)),redirect:'follow'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'erro');return j}
+async function carrega(root){const els=[...root.querySelectorAll('img[data-f]')];const falta=[];
+ for(const el of els){const c=await iget(el.dataset.f);if(c)el.src=c;else falta.push(el)}
+ for(let i=0;i<falta.length;i+=4){const lote=falta.slice(i,i+4);const recs=lote.map(e=>S.fotos.find(f=>f.id===e.dataset.f)).filter(x=>x&&x.fid);
+  if(!recs.length||!S.sync)continue;
+  try{const j=await srv({action:'get',ids:recs.map(r=>r.fid)});for(const e of lote){const r=S.fotos.find(f=>f.id===e.dataset.f);const d=r&&j.imgs[r.fid];if(d){await iput(r.id,d);e.src=d}}}catch(e){}}
+ els.forEach(e=>{if(!e.getAttribute('src'))e.alt='Foto indisponível (sem internet ou ainda não enviada)'})}
+const ANG=['Frente','Traseira','Lateral esquerda','Lateral direita','Painel (km)','Interior'];
+let fv='';
+const fotosDe=(v,d)=>S.fotos.filter(f=>f.veiculo===v&&f.data===d).sort((a,b)=>b.ts-a.ts);
+const IMG=id=>`<img class="ph" data-f="${id}" onclick="verFoto('${id}')" style="min-height:70px;background:#e4e6f4;width:100%">`;
+function fotos(){if(semVeic())return;if(!V(fv))fv=S.veiculos[0].id;const hj=fotosDe(fv,hoje());
+ const slot=a=>{const f=hj.find(x=>x.angulo===a);return `<div class="card" style="margin:0"><b style="font-size:13px">${a}</b> ${f?'<span class="tag ok">✓</span>':''}${f?IMG(f.id):''}<label class="btn small sec" style="display:block;text-align:center;margin-top:6px">📷 ${f?'Refazer':'Tirar foto'}<input type="file" accept="image/*" capture="environment" hidden onchange="tirar(this,'${a}')"></label></div>`};
+ const feitas=ANG.filter(a=>hj.some(x=>x.angulo===a)).length,av=hj.filter(x=>x.angulo==='Avaria');
+ $('#app').innerHTML=`<label>Veículo</label><select onchange="fv=this.value;fotos()">${vopts(fv)}</select><h2>Fotos de hoje · ${feitas}/${ANG.length}</h2><div class="grid">${ANG.map(slot).join('')}</div>
+ <button class="btn sec" onclick="fAvaria()">+ Foto de avaria / detalhe</button>
+ ${av.length?`<h2>Avarias registradas hoje</h2><div class="grid">${av.map(f=>`<div class="card" style="margin:0">${IMG(f.id)}<div class="mut">${esc(f.obs||'')}</div></div>`).join('')}</div>`:''}${G()?histFotos():''}`;carrega($('#app'))}
+window.tirar=async(inp,ang)=>{const file=inp.files[0];if(!file)return;const img=await reduz(file,1024,.65);if(!img)return alert('Não foi possível ler a foto');
+ const id=uid();await iput(id,img);S.fotos.push({id,veiculo:fv,data:hoje(),ts:Date.now(),angulo:ang,motorista:S.nome,obs:'',fid:''});await save();const y=window.scrollY;fotos();window.scrollTo(0,y)};
+window.fAvaria=()=>modal('Foto de avaria / detalhe',`<label>Foto</label><input type="file" name="foto" accept="image/*" capture="environment" required><label>O que é?</label><textarea name="obs" rows="2" placeholder="Ex.: arranhão no para-choque dianteiro"></textarea>`,async(f,form)=>{
+ const img=await reduz(form.foto.files[0],1024,.65);if(!img){alert('Foto inválida');return false}const id=uid();await iput(id,img);S.fotos.push({id,veiculo:fv,data:hoje(),ts:Date.now(),angulo:'Avaria',motorista:S.nome,obs:f.obs,fid:''})});
+const datasF=v=>[...new Set(S.fotos.filter(f=>f.veiculo===v).map(f=>f.data))].sort().reverse();
+function histFotos(){return `<h2>Histórico de fotos</h2>`+(datasF(fv).map(d=>`<div class="card row"><div><b>${fd(d)}</b><br><span class="mut">${fotosDe(fv,d).length} foto(s)</span></div><button class="btn small" onclick="abreDia('${d}')">Ver</button></div>`).join('')||'<div class="card mut">Nenhuma foto ainda</div>')}
+function overlay(html,n){const id='ov'+(n||1);const o=document.getElementById(id);if(o)o.remove();const m=document.createElement('div');m.className='modal';m.id=id;m.style.zIndex=10+(n||1)*2;m.innerHTML='<div>'+html+'</div>';document.body.appendChild(m);carrega(m)}
+window.fechaOv=n=>{const o=document.getElementById('ov'+(n||1));if(o)o.remove()};
+window.abreDia=(d,cmp)=>{const outras=datasF(fv).filter(x=>x!==d);
+ const cel=(dd,a)=>{const l=fotosDe(fv,dd).filter(x=>x.angulo===a);return l.length?IMG(l[0].id):'<div class="mut" style="padding:18px 0;text-align:center">sem foto</div>'};
+ const av=fotosDe(fv,d).filter(x=>x.angulo==='Avaria');
+ overlay(`<div class="row"><h2>${esc(vn(fv))} · ${fd(d)}</h2><button class="btn small sec" onclick="fechaOv()">Fechar</button></div><label>Comparar com</label><select onchange="abreDia('${d}',this.value)"><option value="">(nenhuma data)</option>${outras.map(x=>`<option value="${x}" ${x===cmp?'selected':''}>${fd(x)}</option>`).join('')}</select>
+ ${ANG.map(a=>`<div class="card"><b>${a}</b><div class="${cmp?'grid':''}"><div>${cmp?'<span class="mut">'+fd(d)+'</span>':''}${cel(d,a)}</div>${cmp?`<div><span class="mut">${fd(cmp)}</span>${cel(cmp,a)}</div>`:''}</div></div>`).join('')}
+ ${av.length?'<h2>Avarias / detalhes</h2>'+av.map(f=>`<div class="card">${IMG(f.id)}<div class="mut">${esc(f.obs||'')} · ${esc(f.motorista)}</div></div>`).join(''):''}`)};
+window.verFoto=id=>{const f=S.fotos.find(x=>x.id===id);if(!f)return;
+ overlay(`<div class="row"><h2>${esc(f.angulo)} · ${fd(f.data)}</h2><button class="btn small sec" onclick="fechaOv(2)">Fechar</button></div><img class="ph" data-f="${f.id}" style="min-height:120px;background:#e4e6f4;width:100%"><div class="mut">${esc(vn(f.veiculo))} · ${esc(f.motorista)} · ${new Date(f.ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</div>
+ <label>Observação</label><textarea id="fobs" rows="2">${esc(f.obs||'')}</textarea><button class="btn" onclick="salvaObs('${f.id}')">Salvar observação</button>${G()?`<button class="btn red" onclick="delFoto('${f.id}')">Excluir foto</button>`:''}`,2)};
+window.salvaObs=id=>{const f=S.fotos.find(x=>x.id===id);f.obs=$('#fobs').value;save();fechaOv(2);reRender()};
+window.delFoto=id=>{if(!confirm('Excluir esta foto do histórico?'))return;S.fotos=S.fotos.filter(x=>x.id!==id);save();fechaOv(2);fechaOv();render()};
 /* BACKUP */
 function backup(){const n=KEYS.reduce((s,k)=>s+S[k].length,0);
- $('#app').innerHTML=`<div class="card"><b>Seus dados ficam só neste celular.</b><p class="mut">${G()?'Importe os arquivos enviados pelos motoristas para consolidar tudo aqui. Registros repetidos são ignorados.':'Envie o arquivo para o gestor periodicamente.'}</p><div class="mut">${n} registros salvos</div>
+ $('#app').innerHTML=cardSync()+`<div class="card"><b>Seus dados ficam só neste celular.</b><p class="mut">${G()?'Importe os arquivos enviados pelos motoristas para consolidar tudo aqui. Registros repetidos são ignorados.':'Envie o arquivo para o gestor periodicamente.'}</p><div class="mut">${n} registros salvos</div>
  <button class="btn" onclick="exporta(false)">📤 ${G()?'Exportar backup completo':'Enviar meus dados ao gestor'}</button>
  ${G()?`<button class="btn sec" onclick="exporta(true)">👥 Enviar cadastros aos motoristas (usuários + veículos)</button>`:''}
  <label>Importar arquivo</label><input type="file" accept=".json,application/json" onchange="importa(this)"></div>`}
 window.exporta=async(cad)=>{const d={app:'frota',em:new Date().toISOString(),de:S.nome};
- if(cad){d.veiculos=S.veiculos;d.usuarios=S.usuarios}else{KEYS.forEach(k=>d[k]=S[k]);if(G())d.usuarios=S.usuarios}
+ if(cad){d.veiculos=S.veiculos;d.usuarios=S.usuarios;if(S.sync&&S.sync.url)d.sync={url:S.sync.url,key:S.sync.key}}else{KEYS.forEach(k=>d[k]=S[k]);if(G())d.usuarios=S.usuarios}
  const nome=`frota-${cad?'cadastros':(S.nome||'dados').replace(/\W+/g,'_')}-${hoje()}.json`;const file=new File([JSON.stringify(d)],nome,{type:'application/json'});
  if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){try{const {Filesystem,Share}=Capacitor.Plugins;await Filesystem.writeFile({path:nome,data:JSON.stringify(d),directory:'CACHE',encoding:'utf8'});const u=await Filesystem.getUri({path:nome,directory:'CACHE'});await Share.share({title:'Frota',url:u.uri,dialogTitle:'Enviar arquivo'});}catch(e){if(!/cancel/i.test(String(e&&e.message||e)))alert('Não foi possível compartilhar: '+(e&&e.message||e))}return}
  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Frota'});return}}catch(e){if(e.name==='AbortError')return}
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=nome;a.click()};
 window.importa=inp=>{const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='frota')throw 0;let add=0;
  KEYS.forEach(k=>(d[k]||[]).forEach(x=>{const ex=S[k].find(y=>y.id===x.id);if(!ex){S[k].push(x);add++}else if(k==='veiculos'&&(+x.km||0)>(+ex.km||0))ex.km=x.km}));
+ if(d.sync&&d.sync.url&&!(S.sync&&S.sync.url)){S.sync={url:d.sync.url,key:d.sync.key,last:0,sent:{}};add++}
  (d.usuarios||[]).forEach(x=>{const ex=S.usuarios.find(y=>y.id===x.id);if(!ex){S.usuarios.push(x);add++}else if((x.ts||0)>(ex.ts||0)){Object.assign(ex,x);add++}});
  if(S.uid&&!S.usuarios.find(u=>u.id===S.uid&&u.ativo!==false)){S.perfil=null;S.uid=''}
  save();alert(add+' registro(s) novo(s) ou atualizado(s)');render()}catch(e){alert('Arquivo inválido')}};r.readAsText(f)};
 const NATIVO=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
 if(!NATIVO&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-load().then(render);
+load().then(()=>{render();sync()});
 </script></body></html>
