@@ -25,8 +25,9 @@ jobs:
       - name: compileSdk 35 (exigido pelo plugin de atualização)
         run: |
           sed -i 's/compileSdkVersion = 34/compileSdkVersion = 35/' android/variables.gradle
+          sed -i 's/minSdkVersion = 22/minSdkVersion = 23/' android/variables.gradle
           echo "android.suppressUnsupportedCompileSdk=35" >> android/gradle.properties
-          grep -n "compileSdk" android/variables.gradle
+          grep -nE "compileSdk|minSdk" android/variables.gradle
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
