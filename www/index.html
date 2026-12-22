@@ -1,24 +1,8 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#161a57"><meta name="app-versao" content="1.2.0">
-<script>
-/* atualizacao sem reinstalar: se existir uma versao mais nova baixada (liberada pelo SUP), ela roda no lugar da embutida */
-(function(){try{
- if(window.__otaBoot||window.top!==window)return;window.__otaBoot=1;
- var o=localStorage.getItem('ota');if(!o)return;var j=JSON.parse(o);
- var cur=(document.querySelector('meta[name=app-versao]')||{}).content||'0';
- function vc(a,b){a=String(a).split('.');b=String(b).split('.');for(var i=0;i<3;i++){var d=(+a[i]||0)-(+b[i]||0);if(d)return d>0?1:-1}return 0}
- if(!j.html||vc(j.versao,cur)<=0)return;
- if((j.falhas||0)>=2){localStorage.removeItem('ota');return}
- j.falhas=(j.falhas||0)+1;localStorage.setItem('ota',JSON.stringify(j));
- setTimeout(function(){if(!window.__appOk){try{localStorage.removeItem('ota')}catch(e){}location.reload()}},8000);
- window.stop();
- var f=document.createElement('iframe');f.setAttribute('style','position:fixed;left:0;top:0;width:100%;height:100%;border:0;background:#f1f2f8');
- f.srcdoc=j.html.replace('<head>','<head><script>try{window.Capacitor=parent.Capacitor}catch(e){}<\/script>');
- (document.body||document.documentElement).appendChild(f);
-}catch(e){}})();
-</script><link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#161a57"><meta name="app-versao" content="1.3.0">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><title>FROTA Grupo Casa Da Ventoinha</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f1f2f8;color:#1b2430;padding-bottom:76px}
@@ -102,11 +86,15 @@ const ativos=()=>S.usuarios.filter(u=>u.ativo!==false);
 function perfil(){$('#nav').innerHTML='';$('#who').textContent='';
  const topo=`<div class="card" style="text-align:center"><img src="logo-96.png" width="84" style="border-radius:50%"><h2>FROTA<br><small style="font-weight:400">Grupo Casa Da Ventoinha</small></h2></div>`;
  const imp=`<div class="card"><label>Importar cadastro (arquivo enviado pelo gestor)</label><input type="file" accept=".json,application/json" onchange="importa(this)"></div>`;
- if(!S.usuarios.length){$('#app').innerHTML=topo+`<div class="card"><h2>Primeiro acesso</h2><p class="mut">Se você é o <b>SUP</b> (administrador), crie seu usuário abaixo. Se é gestor ou motorista, conecte a sincronização mais abaixo.</p>
+ if(!S.usuarios.length){
+  const con=`<div class="card"><h2>${S.sync&&S.sync.url?'Conectar de novo':'Primeiro acesso'}</h2><p class="mut">Cole o endereço e a chave que o SUP passou. Os usuários e veículos chegam sozinhos.</p><label>Endereço (URL)</label><input id="sy-url" value="${esc(S.sync&&S.sync.url||'')}" placeholder="https://script.google.com/macros/s/.../exec"><label>Chave</label><input id="sy-key" type="password"><button class="btn sec" onclick="salvaSync()">Conectar</button></div>`;
+  /* só quem já conectou a sincronização e viu que o sistema está vazio pode criar o SUP */
+  if(!(S.sync&&S.sync.url&&S.sync.last>0)){$('#app').innerHTML=topo+con+imp;return}
+  $('#app').innerHTML=topo+`<div class="card"><h2>Sistema novo</h2><p class="mut">Ainda não há usuários cadastrados. Se você é o <b>SUP</b> (administrador), crie seu usuário abaixo.</p>
  <label>Seu nome</label><input id="pn" placeholder="Nome"><label>Crie seu PIN (4 a 6 dígitos)</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><label>Repita o PIN</label><input id="pp2" type="password" inputmode="numeric" maxlength="6" placeholder="PIN">
- <button class="btn" onclick="criaSup()">Criar SUP e entrar</button></div>`+`<div class="card"><h2>Já usa sincronização?</h2><p class="mut">Cole o endereço e a chave que o gestor passou. Os usuários e veículos chegam sozinhos.</p><label>Endereço (URL)</label><input id="sy-url" placeholder="https://script.google.com/macros/s/.../exec"><label>Chave</label><input id="sy-key" type="password"><button class="btn sec" onclick="salvaSync()">Conectar</button></div>`+imp;return}
+ <button class="btn" onclick="criaSup()">Criar SUP e entrar</button></div>`+imp;return}
  $('#app').innerHTML=topo+`<div class="card"><h2>Entrar</h2><label>Usuário</label><select id="pu">${ativos().map(u=>`<option value="${u.id}">${esc(u.nome)} (${PN[u.perfil]||u.perfil})</option>`).join('')}</select>
- <label>PIN</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><button class="btn" onclick="entrar()">Entrar</button></div>`+imp+`<p class="mut" style="text-align:center">Versão ${VERSAO} · <a href="#" onclick="voltaOriginal();return false">voltar à versão original do app</a></p>`}
+ <label>PIN</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><button class="btn" onclick="entrar()">Entrar</button></div>`+imp+`<p class="mut" style="text-align:center">Versão ${VERSAO} · </p>`}
 const pinOk=x=>/^\d{4,6}$/.test(x);
 window.criaSup=async()=>{const n=$('#pn').value.trim(),a=$('#pp').value,b=$('#pp2').value;if(!n)return alert('Informe seu nome');if(!pinOk(a))return alert('O PIN deve ter de 4 a 6 números');if(a!==b)return alert('Os PINs não conferem');
  const id=uid();S.usuarios.push({id,nome:n,perfil:'sup',hash:await hash(a,id),ts:Date.now(),ativo:true});login(id)};
@@ -251,7 +239,7 @@ function migra(){if(!S.usuarios.length||S.usuarios.some(u=>u.perfil==='sup'))ret
  const g=S.usuarios.filter(u=>u.perfil==='gestor'&&u.ativo!==false).sort((a,b)=>a.id<b.id?-1:1)[0];if(!g)return false;
  g.perfil='sup';g.ts=Date.now();if(S.uid===g.id)S.perfil='sup';return true}
 /* RASTREAMENTO nativo (mesmo painel da Central da Frota, desenhado no app) */
-const RASTREIO_URL='https://script.google.com/macros/s/AKfycbwD7ufgURlNLG2pTlL9U37aXlPOFeIKnZ6iWCl86Mme9MzPFa5hcEp9FCD35qYxaOgr/exec';
+const RASTREIO_URL='';
 const urlRast=()=>(cfgR('rastreio')||{}).url||RASTREIO_URL;
 const R={d:null,err:'',busy:0,t:null,mk:{},map:null,fit:1,tp:'hoje',ll:null,ult:0};
 const rnorm=p=>String(p||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -286,6 +274,7 @@ function rbusca(){
   .catch(e=>{R.err=R.d?'Sem conexão. Mostrando a última leitura.':'Não foi possível ler o rastreamento ('+(e&&e.message||e)+').'})
   .finally(()=>{R.busy=0;if(aba==='rast')rast2()})}
 function rast(){
+ if(!urlRast()){$('#app').innerHTML=`<div class="card">O endereço da Central da Frota ainda não foi informado.${SUP()?' Vá em <b>Config › Rastreamento</b>, cole o endereço e toque em Salvar.':' Peça ao SUP para informar em Config.'}</div>`;return}
  $('#app').innerHTML='<div id="rbox"></div>';
  rast2();rbusca();
  clearInterval(R.t);R.t=setInterval(()=>{if(aba!=='rast'){clearInterval(R.t);return}if(!document.hidden)rbusca()},30000)}
@@ -365,37 +354,32 @@ window.salvaPerm=()=>{const r={id:'perms',ts:Date.now(),gestor:{},motorista:{}};
  S.config=S.config.filter(x=>x.id!=='perms');S.config.push(r);save();alert('Permissões salvas.');render()};
 window.resetPerm=()=>{if(!confirm('Voltar às permissões padrão?'))return;S.config=S.config.filter(x=>x.id!=='perms');S.config.push({id:'perms',ts:Date.now(),gestor:Object.assign({},PERM0.gestor),motorista:Object.assign({},PERM0.motorista)});save();render()};
 window.salvaRast=()=>{const u=$('#rs-url').value.trim();if(!/^https:\/\//.test(u))return alert('Informe um endereço https://');S.config=S.config.filter(x=>x.id!=='rastreio');S.config.push({id:'rastreio',ts:Date.now(),url:u});save();alert('Endereço salvo.')};
-/* ATUALIZACAO SEM REINSTALAR (liberada pelo SUP) */
-const REPO='f3lrodrigues/frota-app';
-const recarrega=()=>{try{window.top.location.reload()}catch(e){location.reload()}};
+/* ATUALIZACAO SEM REINSTALAR (plugin nativo; se a versao nova nao abrir, o Android volta sozinho para a anterior) */
+const HOST='https://raw.githubusercontent.com/f3lrodrigues/frota-updates/main';
 const VERSAO=(document.querySelector('meta[name=app-versao]')||{}).content||'0';
 const vcmp=(a,b)=>{a=String(a).split('.');b=String(b).split('.');for(let i=0;i<3;i++){const d=(+a[i]||0)-(+b[i]||0);if(d)return d>0?1:-1}return 0};
-const sha256=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
-const verDe=h=>{const m=/name="app-versao" content="([^"]+)"/.exec(h);return m?m[1]:''};
-const baixaApp=async commit=>{const r=await fetch(`https://raw.githubusercontent.com/${REPO}/${commit}/www/index.html`,{cache:'no-store'});if(!r.ok)throw new Error('GitHub '+r.status);return r.text()};
-const otaSalva=(n)=>localStorage.setItem('ota',JSON.stringify({versao:n.versao,commit:n.commit,sha:n.sha,html:n.html,falhas:0}));
-let novo=null,baixando=false,atMsg='';
+const CU=()=>{try{const C=window.Capacitor;return C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.CapacitorUpdater||null}catch(e){return null}};
+let novo=null,baixando=false,atMsg='',pronto=null;
 function mostraAt(){const st=document.getElementById('at-st'),bt=document.getElementById('at-bt');if(!st)return;st.textContent=atMsg;
  bt.innerHTML=novo?`<button class="btn" onclick="liberaApp()">Liberar versão ${novo.versao} para todos</button>`:''}
+async function lerUltima(){const r=await fetch(HOST+'/latest.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('servidor de versões '+r.status);const j=await r.json();if(!j.versao||!j.url)throw new Error('arquivo de versão inválido');return j}
 async function checaAtualizacao(quieto){
- try{atMsg='Verificando...';mostraAt();
-  const r=await fetch(`https://api.github.com/repos/${REPO}/commits/main`,{cache:'no-store'});if(!r.ok)throw new Error('GitHub '+r.status);
-  const commit=(await r.json()).sha;const html=await baixaApp(commit);const versao=verDe(html);if(!versao)throw new Error('versão não encontrada');
-  if(vcmp(versao,VERSAO)>0){novo={commit,versao,html,sha:await sha256(html)};atMsg='Versão nova disponível: '+versao;
-   if(quieto){const u=document.getElementById('upd');u.innerHTML=`<div class="upd" onclick="go('config')">Versão ${versao} pronta para liberar — toque para abrir Config</div>`}}
+ try{atMsg='Verificando...';mostraAt();const j=await lerUltima();
+  if(vcmp(j.versao,VERSAO)>0){novo=j;atMsg='Versão nova disponível: '+j.versao;
+   if(quieto){const u=document.getElementById('upd');if(u)u.innerHTML=`<div class="upd" onclick="go('config')">Versão ${j.versao} pronta para liberar — toque para abrir Config</div>`}}
   else{novo=null;atMsg='Este celular já está na versão mais recente ('+VERSAO+').'}
  }catch(e){novo=null;atMsg=quieto?'':'Não foi possível verificar: '+(e&&e.message||e)}
  mostraAt()}
 window.checaAtualizacao=checaAtualizacao;
-window.liberaApp=async()=>{if(!novo)return;if(!confirm('Liberar a versão '+novo.versao+' para todos os usuários? Os celulares vão baixar e atualizar sozinhos.'))return;
- S.config=S.config.filter(x=>x.id!=='release');S.config.push({id:'release',ts:Date.now(),versao:novo.versao,commit:novo.commit,sha:novo.sha});
- await save();otaSalva(novo);recarrega()};
-async function verificaRelease(){const rel=cfgR('release');if(!rel||baixando||vcmp(rel.versao,VERSAO)<=0)return;
- let g=null;try{g=JSON.parse(localStorage.getItem('ota')||'null')}catch(e){}
- if(g&&g.sha===rel.sha){avisaUpd(rel.versao);return}
- baixando=true;try{const html=await baixaApp(rel.commit);if(await sha256(html)!==rel.sha)throw new Error('hash');otaSalva({versao:rel.versao,commit:rel.commit,sha:rel.sha,html});avisaUpd(rel.versao)}catch(e){}finally{baixando=false}}
-function avisaUpd(v){const u=document.getElementById('upd');if(u&&!SUP())u.innerHTML=`<div class="upd" onclick="recarrega()">Atualização ${v} pronta — toque para atualizar agora</div>`}
-window.voltaOriginal=()=>{if(confirm('Voltar à versão original instalada no aparelho?')){localStorage.removeItem('ota');recarrega()}};
+window.liberaApp=async()=>{if(!novo)return;if(!confirm('Liberar a versão '+novo.versao+' para todos os usuários? Os celulares vão baixar e avisar para atualizar.'))return;
+ S.config=S.config.filter(x=>x.id!=='release');S.config.push({id:'release',ts:Date.now(),versao:novo.versao,url:novo.url});
+ await save();sync();atMsg='Versão '+novo.versao+' liberada. Baixando neste celular...';mostraAt();await verificaRelease();
+ if(!CU())atMsg='Versão '+novo.versao+' liberada para os outros celulares.';mostraAt()};
+async function verificaRelease(){const rel=cfgR('release'),c=CU();if(!rel||!c||baixando||vcmp(rel.versao,VERSAO)<=0||(pronto&&pronto.versao===rel.versao))return;
+ baixando=true;try{const b=await c.download({url:rel.url,version:rel.versao});pronto={versao:rel.versao,id:b.id};avisaUpd(rel.versao)}
+ catch(e){atMsg='Não foi possível baixar a atualização: '+(e&&e.message||e);mostraAt()}finally{baixando=false}}
+function avisaUpd(v){const u=document.getElementById('upd');if(u)u.innerHTML=`<div class="upd" onclick="aplicaUpd()">Atualização ${v} pronta — toque para atualizar agora</div>`}
+window.aplicaUpd=async()=>{const c=CU();if(!c||!pronto)return;try{await c.set({id:pronto.id})}catch(e){alert('Não foi possível aplicar: '+(e&&e.message||e))}};
 /* FOTOS DIÁRIAS */
 async function iget(k){const db=await DB;return new Promise(r=>{const q=db.transaction('img').objectStore('img').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}
 async function iput(k,v){const db=await DB;return new Promise(r=>{const t=db.transaction('img','readwrite');t.objectStore('img').put(v,k);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})}
@@ -456,5 +440,5 @@ window.importa=inp=>{const f=inp.files[0];if(!f)return;const r=new FileReader();
  save();alert(add+' registro(s) novo(s) ou atualizado(s)');render()}catch(e){alert('Arquivo inválido')}};r.readAsText(f)};
 const NATIVO=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
 if(!NATIVO&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-load().then(()=>{migra();render();sync();window.__appOk=1;try{parent.__appOk=1}catch(e){}try{const o=JSON.parse(localStorage.getItem('ota')||'null');if(o&&o.falhas){o.falhas=0;localStorage.setItem('ota',JSON.stringify(o))}}catch(e){}verificaRelease();if(SUP())checaAtualizacao(true)});
+load().then(()=>{migra();render();sync();const c=CU();if(c)try{c.notifyAppReady()}catch(e){}verificaRelease();if(SUP())checaAtualizacao(true)});
 </script></body></html>
