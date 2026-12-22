@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#161a57"><meta name="app-versao" content="1.3.1">
+<meta name="theme-color" content="#161a57"><meta name="app-versao" content="1.3.2">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><title>FROTA Grupo Casa Da Ventoinha</title>
 <style>
@@ -91,7 +91,7 @@ function perfil(){$('#nav').innerHTML='';$('#who').textContent='';
   const con=`<div class="card"><h2>Conectar</h2><p class="mut">Cole o endereço e a chave que o SUP passou. Os usuários e veículos chegam sozinhos.</p><label>Endereço (URL)</label><input id="sy-url" value="${esc(S.sync&&S.sync.url||'')}" placeholder="https://script.google.com/macros/s/.../exec"><label>Chave</label><input id="sy-key" type="password"><button class="btn sec" onclick="salvaSync()">Conectar</button></div>`;
   if(!(S.sync&&S.sync.url)){$('#app').innerHTML=topo+con+imp;return}
   /* já há sincronização (embutida ou salva): só quem viu o sistema vazio no servidor pode criar o SUP */
-  if(!(S.sync.last>0)){$('#app').innerHTML=topo+`<div class="card" style="text-align:center"><h2>Conectando…</h2><p class="mut">Precisa de internet. Se demorar, toque em tentar de novo.</p><button class="btn sec" onclick="sync(true)">Tentar de novo</button></div>`;return}
+  if(!(S.sync.last>0)){$('#app').innerHTML=topo+`<div class="card" style="text-align:center"><h2>Conectando…</h2><p class="mut">Precisa de internet. Se demorar, toque em tentar de novo.</p><button class="btn sec" onclick="sync(true)">Tentar de novo</button><p class="mut" style="font-size:12px;margin-top:14px">Chave em uso: ${(S.sync.key||'').length} caracteres, termina em “${esc((S.sync.key||'').slice(-3))}”</p><details style="margin-top:6px"><summary class="mut" style="font-size:13px">Corrigir chave</summary><input id="nk" placeholder="Chave de acesso" autocapitalize="none" autocomplete="off" style="margin-top:8px"><button class="btn sec" style="margin-top:8px" onclick="corrigeChave()">Salvar e tentar</button></details></div>`;return}
   $('#app').innerHTML=topo+`<div class="card"><h2>Sistema novo</h2><p class="mut">Ainda não há usuários cadastrados. Se você é o <b>SUP</b> (administrador), crie seu usuário abaixo.</p>
  <label>Seu nome</label><input id="pn" placeholder="Nome"><label>Crie seu PIN (4 a 6 dígitos)</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><label>Repita o PIN</label><input id="pp2" type="password" inputmode="numeric" maxlength="6" placeholder="PIN">
  <button class="btn" onclick="criaSup()">Criar SUP e entrar</button></div>`;return}
@@ -230,6 +230,7 @@ async function sync(manual){
  }catch(e){sst('⚠ falha ao sincronizar');if(manual===true)alert('Não foi possível sincronizar: '+(e&&e.message||e))}
  finally{syncing=false}}
 window.sync=sync;
+window.corrigeChave=function(){const v=(($('#nk')||{}).value||'').replace(/\s+/g,'');if(!v){alert('Digite a chave.');return}S.sync.key=v;S.sync.last=0;save().then(()=>sync(true))};
 window.salvaSync=async()=>{const url=$('#sy-url').value.trim(),key=$('#sy-key').value.trim();if(!/^https?:\/\//.test(url)||!key)return alert('Informe o endereço (https://...) e a chave');
  if(!S.sync||S.sync.url!==url||S.sync.key!==key)S.sync={url,key,last:0,sent:{}};await save(true);await sync(true);render()};
 setInterval(()=>{if(!document.hidden)sync()},15000);
