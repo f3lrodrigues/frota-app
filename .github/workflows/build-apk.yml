@@ -28,6 +28,17 @@ jobs:
           sed -i 's/minSdkVersion = 22/minSdkVersion = 23/' android/variables.gradle
           echo "android.suppressUnsupportedCompileSdk=35" >> android/gradle.properties
           grep -nE "compileSdk|minSdk" android/variables.gradle
+      - name: Sincronização embutida (segredos do GitHub)
+        env:
+          SYNC_URL: ${{ secrets.SYNC_URL }}
+          SYNC_KEY: ${{ secrets.SYNC_KEY }}
+        run: |
+          if [ -n "$SYNC_URL" ] && [ -n "$SYNC_KEY" ]; then
+            sed -i "s|__SYNC_URL__|$SYNC_URL|; s|__SYNC_KEY__|$SYNC_KEY|" www/index.html
+            echo "sincronização embutida"
+          else
+            echo "sem segredos: o app vai pedir endereço e chave"
+          fi
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
