@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#161a57"><meta name="app-versao" content="1.3.0">
+<meta name="theme-color" content="#161a57"><meta name="app-versao" content="1.3.1">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><title>FROTA Grupo Casa Da Ventoinha</title>
 <style>
@@ -81,27 +81,31 @@ function render(){
 window.go=a=>{aba=a;render()};
 $('#trocar').onclick=()=>{S.perfil=null;S.uid='';save();render()};
 async function hash(pin,salt){const b=new TextEncoder().encode(salt+':'+pin);const d=await crypto.subtle.digest('SHA-256',b);return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const SYNC_URL='__SYNC_URL__',SYNC_KEY='__SYNC_KEY__';
 let tent=0,bloq=0;
 const ativos=()=>S.usuarios.filter(u=>u.ativo!==false);
 function perfil(){$('#nav').innerHTML='';$('#who').textContent='';
  const topo=`<div class="card" style="text-align:center"><img src="logo-96.png" width="84" style="border-radius:50%"><h2>FROTA<br><small style="font-weight:400">Grupo Casa Da Ventoinha</small></h2></div>`;
  const imp=`<div class="card"><label>Importar cadastro (arquivo enviado pelo gestor)</label><input type="file" accept=".json,application/json" onchange="importa(this)"></div>`;
  if(!S.usuarios.length){
-  const con=`<div class="card"><h2>${S.sync&&S.sync.url?'Conectar de novo':'Primeiro acesso'}</h2><p class="mut">Cole o endereço e a chave que o SUP passou. Os usuários e veículos chegam sozinhos.</p><label>Endereço (URL)</label><input id="sy-url" value="${esc(S.sync&&S.sync.url||'')}" placeholder="https://script.google.com/macros/s/.../exec"><label>Chave</label><input id="sy-key" type="password"><button class="btn sec" onclick="salvaSync()">Conectar</button></div>`;
-  /* só quem já conectou a sincronização e viu que o sistema está vazio pode criar o SUP */
-  if(!(S.sync&&S.sync.url&&S.sync.last>0)){$('#app').innerHTML=topo+con+imp;return}
+  const con=`<div class="card"><h2>Conectar</h2><p class="mut">Cole o endereço e a chave que o SUP passou. Os usuários e veículos chegam sozinhos.</p><label>Endereço (URL)</label><input id="sy-url" value="${esc(S.sync&&S.sync.url||'')}" placeholder="https://script.google.com/macros/s/.../exec"><label>Chave</label><input id="sy-key" type="password"><button class="btn sec" onclick="salvaSync()">Conectar</button></div>`;
+  if(!(S.sync&&S.sync.url)){$('#app').innerHTML=topo+con+imp;return}
+  /* já há sincronização (embutida ou salva): só quem viu o sistema vazio no servidor pode criar o SUP */
+  if(!(S.sync.last>0)){$('#app').innerHTML=topo+`<div class="card" style="text-align:center"><h2>Conectando…</h2><p class="mut">Precisa de internet. Se demorar, toque em tentar de novo.</p><button class="btn sec" onclick="sync(true)">Tentar de novo</button></div>`;return}
   $('#app').innerHTML=topo+`<div class="card"><h2>Sistema novo</h2><p class="mut">Ainda não há usuários cadastrados. Se você é o <b>SUP</b> (administrador), crie seu usuário abaixo.</p>
  <label>Seu nome</label><input id="pn" placeholder="Nome"><label>Crie seu PIN (4 a 6 dígitos)</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><label>Repita o PIN</label><input id="pp2" type="password" inputmode="numeric" maxlength="6" placeholder="PIN">
- <button class="btn" onclick="criaSup()">Criar SUP e entrar</button></div>`+imp;return}
- $('#app').innerHTML=topo+`<div class="card"><h2>Entrar</h2><label>Usuário</label><select id="pu">${ativos().map(u=>`<option value="${u.id}">${esc(u.nome)} (${PN[u.perfil]||u.perfil})</option>`).join('')}</select>
- <label>PIN</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><button class="btn" onclick="entrar()">Entrar</button></div>`+imp+`<p class="mut" style="text-align:center">Versão ${VERSAO} · </p>`}
+ <button class="btn" onclick="criaSup()">Criar SUP e entrar</button></div>`;return}
+ $('#app').innerHTML=topo+`<div class="card"><h2>Entrar</h2><label>Usuário</label><input id="pu" autocomplete="username" autocapitalize="none" placeholder="Seu nome de usuário">
+ <label>PIN</label><input id="pp" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><button class="btn" onclick="entrar()">Entrar</button></div><p class="mut" style="text-align:center">Versão ${VERSAO}</p>`}
 const pinOk=x=>/^\d{4,6}$/.test(x);
 window.criaSup=async()=>{const n=$('#pn').value.trim(),a=$('#pp').value,b=$('#pp2').value;if(!n)return alert('Informe seu nome');if(!pinOk(a))return alert('O PIN deve ter de 4 a 6 números');if(a!==b)return alert('Os PINs não conferem');
  const id=uid();S.usuarios.push({id,nome:n,perfil:'sup',hash:await hash(a,id),ts:Date.now(),ativo:true});login(id)};
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 window.entrar=async()=>{if(Date.now()<bloq)return alert('Muitas tentativas. Aguarde '+Math.ceil((bloq-Date.now())/1000)+'s');
- const u=S.usuarios.find(x=>x.id===$('#pu').value);if(!u)return;
- if(await hash($('#pp').value,u.id)!==u.hash){if(++tent>=5){bloq=Date.now()+30000;tent=0;return alert('PIN incorreto 5 vezes. Aguarde 30 segundos.')}return alert('PIN incorreto')}
- tent=0;login(u.id)};
+ const nm=norm($('#pu').value),pin=$('#pp').value;if(!nm||!pin)return alert('Informe usuário e PIN');
+ let ok=null;for(const u of ativos().filter(x=>norm(x.nome)===nm)){if(await hash(pin,u.id)===u.hash){ok=u;break}}
+ if(!ok){if(++tent>=5){bloq=Date.now()+30000;tent=0;return alert('Tentativas demais. Aguarde 30 segundos.')}return alert('Usuário ou PIN incorreto')}
+ tent=0;login(ok.id)};
 function login(id){const u=S.usuarios.find(x=>x.id===id);S.uid=id;S.perfil=u.perfil;S.nome=u.nome;aba='';save();render();verificaRelease();if(SUP())checaAtualizacao(true)}
 /* USUÁRIOS */
 const podeEditarU=u=>SUP()||u.perfil==='motorista';
@@ -222,7 +226,7 @@ async function sync(manual){
   let sai=false;if(S.uid&&!ativos().some(u=>u.id===S.uid)){S.perfil=null;S.uid='';sai=true}
   const eu=S.usuarios.find(u=>u.id===S.uid);if(eu&&eu.perfil!==S.perfil){S.perfil=eu.perfil;ap++}
   await save(true);sst('✓ sincronizado '+hhmm());verificaRelease();
-  if(ap||sai)reRender();
+  if(ap||sai||(!S.perfil&&!S.usuarios.length))reRender();
  }catch(e){sst('⚠ falha ao sincronizar');if(manual===true)alert('Não foi possível sincronizar: '+(e&&e.message||e))}
  finally{syncing=false}}
 window.sync=sync;
@@ -440,5 +444,5 @@ window.importa=inp=>{const f=inp.files[0];if(!f)return;const r=new FileReader();
  save();alert(add+' registro(s) novo(s) ou atualizado(s)');render()}catch(e){alert('Arquivo inválido')}};r.readAsText(f)};
 const NATIVO=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
 if(!NATIVO&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-load().then(()=>{migra();render();sync();const c=CU();if(c)try{c.notifyAppReady()}catch(e){}verificaRelease();if(SUP())checaAtualizacao(true)});
+load().then(()=>{if(!/^__/.test(SYNC_URL)&&!(S.sync&&S.sync.url)){S.sync={url:SYNC_URL,key:SYNC_KEY,last:0,sent:{}};save()}migra();render();sync();const c=CU();if(c)try{c.notifyAppReady()}catch(e){}verificaRelease();if(SUP())checaAtualizacao(true)});
 </script></body></html>
