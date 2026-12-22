@@ -33,6 +33,8 @@ jobs:
           SYNC_URL: ${{ secrets.SYNC_URL }}
           SYNC_KEY: ${{ secrets.SYNC_KEY }}
         run: |
+          SYNC_URL=$(printf %s "$SYNC_URL" | tr -d '[:space:]')
+          SYNC_KEY=$(printf %s "$SYNC_KEY" | tr -d '[:space:]')
           if [ -n "$SYNC_URL" ] && [ -n "$SYNC_KEY" ]; then
             sed -i "s|__SYNC_URL__|$SYNC_URL|; s|__SYNC_KEY__|$SYNC_KEY|" www/index.html
             echo "sincronização embutida"
