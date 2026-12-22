@@ -22,6 +22,11 @@ jobs:
         run: sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <application#' android/app/src/main/AndroidManifest.xml
       - name: Chave fixa (para atualizar o app sem desinstalar)
         run: mkdir -p ~/.android && base64 -d tools/debug.keystore.b64 > ~/.android/debug.keystore
+      - name: compileSdk 35 (exigido pelo plugin de atualização)
+        run: |
+          sed -i 's/compileSdkVersion = 34/compileSdkVersion = 35/' android/variables.gradle
+          echo "android.suppressUnsupportedCompileSdk=35" >> android/gradle.properties
+          grep -n "compileSdk" android/variables.gradle
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
